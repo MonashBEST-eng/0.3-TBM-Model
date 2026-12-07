@@ -11,7 +11,7 @@
   *
   * This software is licensed under terms that can be found in the LICENSE file
   * in the root directory of this software component.
-  * If no LICENSE file comes with this software, it is provided AS-IS.
+  * If no LICENSE file comes with this 1software, it is provided AS-IS.
   *
   ******************************************************************************
   */
@@ -171,19 +171,19 @@ static motor h_bridge[ACTUATOR_COUNT] = {
 		.timer = &htim16, .channel = TIM_CHANNEL_1,
 		.gpioportA = M1_A_GPIO_Port, .GPIOPinA = M1_A_Pin,
 		.gpioportB = M1_B_GPIO_Port, .GPIOPinB = M1_B_Pin,
-		.enc_timer = &htim1, .enc_invert = 0U
+		.enc_timer = &htim1, .enc_invert = 1U
 	},
 	{ // M2: PWM TIM12 CH2 (PB15), encoder TIM2
 		.timer = &htim12, .channel = TIM_CHANNEL_2,
 		.gpioportA = M2_A_GPIO_Port, .GPIOPinA = M2_A_Pin,
 		.gpioportB = M2_B_GPIO_Port, .GPIOPinB = M2_B_Pin,
-		.enc_timer = &htim2, .enc_invert = 0U
+		.enc_timer = &htim2, .enc_invert = 1U
 	},
 	{ // M3: PWM TIM15 CH1 (PE5), encoder TIM3
 		.timer = &htim15, .channel = TIM_CHANNEL_1,
 		.gpioportA = M3_A_GPIO_Port, .GPIOPinA = M3_A_Pin,
 		.gpioportB = M3_B_GPIO_Port, .GPIOPinB = M3_B_Pin,
-		.enc_timer = &htim3, .enc_invert = 0U
+		.enc_timer = &htim3, .enc_invert = 1U
 	},
 	{ // M4: PWM TIM15 CH2 (PE6), encoder TIM4
 		.timer = &htim15, .channel = TIM_CHANNEL_2,
@@ -652,8 +652,11 @@ Error_Handler();
   static const char banner[] = "\r\nSTM32H755 six-leg sync started/reset\r\n\r\n\r\n\r\n\r\n";
   uart_write(banner, (uint16_t)(sizeof(banner) - 1U));
 
+
+
   while (1)
   {
+
 	  uint32_t now = HAL_GetTick();
 
 	  // drain the UART buffer (never waits)

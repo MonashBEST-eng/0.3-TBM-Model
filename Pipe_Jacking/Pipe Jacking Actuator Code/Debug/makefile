@@ -35,34 +35,34 @@ $(wildcard ../makefile.init) \
 $(wildcard ../makefile.targets) \
 
 
-BUILD_ARTIFACT_NAME := stewart_platform_v4
+BUILD_ARTIFACT_NAME := pipe_jacking_actuator
 BUILD_ARTIFACT_EXTENSION := elf
 BUILD_ARTIFACT_PREFIX :=
 BUILD_ARTIFACT := $(BUILD_ARTIFACT_PREFIX)$(BUILD_ARTIFACT_NAME)$(if $(BUILD_ARTIFACT_EXTENSION),.$(BUILD_ARTIFACT_EXTENSION),)
 
 # Add inputs and outputs from these tool invocations to the build variables 
 EXECUTABLES += \
-stewart_platform_v4.elf \
+pipe_jacking_actuator.elf \
 
 MAP_FILES += \
-stewart_platform_v4.map \
+pipe_jacking_actuator.map \
 
 SIZE_OUTPUT += \
 default.size.stdout \
 
 OBJDUMP_LIST += \
-stewart_platform_v4.list \
+pipe_jacking_actuator.list \
 
 
 # All Target
 all: main-build
 
 # Main-build Target
-main-build: stewart_platform_v4.elf secondary-outputs
+main-build: pipe_jacking_actuator.elf secondary-outputs
 
 # Tool invocations
-stewart_platform_v4.elf stewart_platform_v4.map: $(OBJS) $(USER_OBJS) C:\Users\woahw\OneDrive\Desktop\Monash\ BEST\0.3-TBM-Model\Stewart_Platform\3\ Actuators\ Setup\ (Using\ the\ v4\ Code\ Stewart)\STM32G431RBTX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
-	arm-none-eabi-gcc -o "stewart_platform_v4.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"C:\Users\woahw\OneDrive\Desktop\Monash BEST\0.3-TBM-Model\Stewart_Platform\3 Actuators Setup (Using the v4 Code Stewart)\STM32G431RBTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="stewart_platform_v4.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
+pipe_jacking_actuator.elf pipe_jacking_actuator.map: $(OBJS) $(USER_OBJS) C:\Users\woahw\OneDrive\Desktop\Monash\ BEST\0.3-TBM-Model\Pipe_Jacking\Pipe\ Jacking\ Actuator\ Code\STM32G431RBTX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
+	arm-none-eabi-gcc -o "pipe_jacking_actuator.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"C:\Users\woahw\OneDrive\Desktop\Monash BEST\0.3-TBM-Model\Pipe_Jacking\Pipe Jacking Actuator Code\STM32G431RBTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="pipe_jacking_actuator.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
 	@echo 'Finished building target: $@'
 	@echo ' '
 
@@ -71,14 +71,14 @@ default.size.stdout: $(EXECUTABLES) makefile objects.list $(OPTIONAL_TOOL_DEPS)
 	@echo 'Finished building: $@'
 	@echo ' '
 
-stewart_platform_v4.list: $(EXECUTABLES) makefile objects.list $(OPTIONAL_TOOL_DEPS)
-	arm-none-eabi-objdump -h -S $(EXECUTABLES) > "stewart_platform_v4.list"
+pipe_jacking_actuator.list: $(EXECUTABLES) makefile objects.list $(OPTIONAL_TOOL_DEPS)
+	arm-none-eabi-objdump -h -S $(EXECUTABLES) > "pipe_jacking_actuator.list"
 	@echo 'Finished building: $@'
 	@echo ' '
 
 # Other Targets
 clean:
-	-$(RM) default.size.stdout stewart_platform_v4.elf stewart_platform_v4.list stewart_platform_v4.map
+	-$(RM) default.size.stdout pipe_jacking_actuator.elf pipe_jacking_actuator.list pipe_jacking_actuator.map
 	-@echo ' '
 
 secondary-outputs: $(SIZE_OUTPUT) $(OBJDUMP_LIST)

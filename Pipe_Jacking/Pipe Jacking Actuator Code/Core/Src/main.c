@@ -99,9 +99,9 @@ typedef struct{
 
 // --- Sync controller (tune these) ---
 // Duties are a % of the PWM period, so they follow whatever ARR is set in CubeMX.
-#define BASE_DUTY_PCT  82.0f    // nominal duty (headroom for the lagging legs)
-#define DUTY_MIN_PCT   18.0f    // don't let a motor stall
-#define DUTY_MAX_PCT   95.0f    // leaves PWM off-time for the driver's high side
+#define BASE_DUTY_PCT  50.0f    // nominal duty (headroom for the lagging legs)
+#define DUTY_MIN_PCT   5.0f    // don't let a motor stall
+#define DUTY_MAX_PCT   60.0f    // leaves PWM off-time for the driver's high side
 #define I_LIMIT_PCT    23.5f    // max duty the I term can contribute (anti-windup)
 #define KP          1.5f        // duty counts per tick of position error
 #define KI          0.01f       // duty counts added per tick of error, every 10 ms
@@ -644,9 +644,6 @@ int main(void)
   move_all_generic(GO);
 #endif
 
-  HAL_GPIO_WritePin(M1_A_GPIO_Port, M1_A_Pin, 1);
-  HAL_GPIO_WritePin(M1_B_GPIO_Port, M1_B_Pin, 0);
-  HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_1);
   while (1)
   {
 	  uint32_t now = HAL_GetTick();
