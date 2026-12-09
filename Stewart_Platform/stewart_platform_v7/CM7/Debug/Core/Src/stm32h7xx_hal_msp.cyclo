@@ -1,0 +1,6 @@
+../Core/Src/stm32h7xx_hal_msp.c:65:6:HAL_MspInit	1
+../Core/Src/stm32h7xx_hal_msp.c:87:6:HAL_TIM_Encoder_MspInit	7
+../Core/Src/stm32h7xx_hal_msp.c:251:6:HAL_TIM_Base_MspInit	6
+../Core/Src/stm32h7xx_hal_msp.c:311:6:HAL_TIM_MspPostInit	6
+../Core/Src/stm32h7xx_hal_msp.c:427:6:HAL_TIM_Encoder_MspDeInit	7
+../Core/Src/stm32h7xx_hal_msp.c:548:6:HAL_TIM_Base_MspDeInit	6
