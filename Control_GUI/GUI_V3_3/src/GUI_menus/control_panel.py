@@ -9,6 +9,7 @@ import tkinter as tk
 import GTW_Control_Comms.gtw_mqtt_commands as command
 import GUI_menus.ui_widgets as ui_widgets
 import GUI_menus.heartbeat_panel as heartbeat_panel
+import GUI_menus.alarms_panel as alarms_panel
 from IO_devices.cutterhead_pcan_bridge import get_cutterhead_pcan
 
 # ==================================================
@@ -203,10 +204,12 @@ def _build_odrive_card(parent, row, col, columnspan=2):
     right = tk.Frame(body, bg=BG_CARD)
     right.pack(side="left", anchor="n", padx=(16, 0), fill="both", expand=True)
 
+    failed_lbl = None
     if not started:
-        tk.Label(right, text=f"PCAN connect failed:\n{cutterhead.connect_error}",
-                 fg="#ef4444", bg=BG_CARD, font=("Segoe UI", 8),
-                 wraplength=280, justify="left").pack(anchor="w", pady=(4, 0))
+        failed_lbl = tk.Label(right, text=f"PCAN connect failed:\n{cutterhead.connect_error}",
+                              fg="#ef4444", bg=BG_CARD, font=("Segoe UI", 8),
+                              wraplength=280, justify="left")
+        failed_lbl.pack(anchor="w", pady=(4, 0))
 
     # speed_var is the single source of truth for target speed: the entry,
     # the preset buttons, the slider and START all read/write it, so the
@@ -246,6 +249,17 @@ def _build_odrive_card(parent, row, col, columnspan=2):
             return
         cutterhead.set_speed(value)
 
+    def _reconnect_pressed():
+        # The bridge refuses while the loop is running, and reports every
+        # attempt and outcome itself. The fault alarm only clears once
+        # the cutterhead is really connected again.
+        nonlocal failed_lbl
+        if cutterhead.reconnect():
+            alarms_panel.clear_alarm("CUTTERHEAD_FAULT")
+            if failed_lbl is not None:
+                failed_lbl.destroy()      # start-up error no longer true
+                failed_lbl = None
+
     def _apply_speed(event=None):
         value = _entry_speed()
         if value is None:
@@ -261,6 +275,7 @@ def _build_odrive_card(parent, row, col, columnspan=2):
     buttons = [
         ("START", "#22c55e", _start_pressed),
         ("STOP",  "#ef4444", cutterhead.stop),
+        ("RE-\nCONNECT", accent, _reconnect_pressed),
     ]
     for i, (label, color, cmd) in enumerate(buttons):
         btn = ui_widgets.make_industrial_button(left, label, color, cmd,

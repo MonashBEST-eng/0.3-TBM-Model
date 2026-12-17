@@ -51,6 +51,7 @@ import GUI_menus.heartbeat_panel as heartbeat_panel
 from GUI_menus.settings_panel import open_settings_panel
 from GUI_menus.system_log_panel import open_system_log_panel
 from IO_devices.sbg_reader import SbgReader
+from IO_devices.cutterhead_pcan_bridge import configure_cutterhead_pcan
 
 # Apply any persisted sensor threshold overrides on top of the defaults
 # baked into monitoring_panel.SENSORS
@@ -61,6 +62,16 @@ set_max_log_lines(settings_store.get("alarms", "log_max_lines", default=500))
 # incorporated into gui to allow setting of com port, and ensuring it is active :)
 button_box = get_button_box()   # shared instance — uses the same msg_queue as MQTT
 sbg_reader = SbgReader(gtw_mqtt_commands.msg_queue)  # SBG USB reader — connect via SBG IMU panel
+
+# Cutterhead PCAN bridge: created here, before any panel can create it with
+# default (print-only) reporters. Its control loop runs on its own thread,
+# so it reports through msg_queue and update_ui() shows the messages:
+# connect/reconnect outcomes go to the status log, faults to the comms log
+# in red plus a critical Cutterhead alarm.
+configure_cutterhead_pcan(
+    report=lambda text: gtw_mqtt_commands.msg_queue.put(("odrive_status", text)),
+    report_fault=lambda text: gtw_mqtt_commands.msg_queue.put(("cutterhead_fault", text)),
+)
 
 # ---------------------------------------------------------------------
 # CUTTERHEAD REWORK: the front cutterhead ODrive is no longer controlled
@@ -485,6 +496,14 @@ def update_ui():
         elif msg_type == "btn_toggle":
             btn_id, state = data
             log_status(f"[BTN BOX] Toggle {btn_id} → {'ON' if state else 'OFF'}", tag="btn")
+
+        # ---- Cutterhead fault (PCAN control loop stopped) → comms log in
+        #      red + critical alarm. Raising again refreshes, never
+        #      duplicates. Cleared only by a successful RECONNECT on the
+        #      Control Panel - never by itself. ----
+        elif msg_type == "cutterhead_fault":
+            log_comms(data, tag="err")
+            alarms_panel.raise_alarm("CUTTERHEAD_FAULT", "critical", "Cutterhead", data)
 
         # ---- Fallback → status log ----
         else:
