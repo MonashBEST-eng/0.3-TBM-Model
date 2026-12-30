@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
 #include <string.h>
+#include <stdbool.h>
 
 /* USER CODE END Includes */
 
@@ -40,8 +41,11 @@ typedef enum{
 // --- command direction ---
 typedef enum{
 	GO,
-	REVERSE
+	REVERSE,
+	STOP,
+	CLEAR
 } command_direction;
+
 
 // --- one actuator: H-bridge + encoder ---
 typedef struct{
@@ -148,6 +152,8 @@ typedef struct{
 
 COM_InitTypeDef BspCOMInit;
 
+FDCAN_HandleTypeDef hfdcan1;
+
 TIM_HandleTypeDef htim1;
 TIM_HandleTypeDef htim2;
 TIM_HandleTypeDef htim3;
@@ -163,6 +169,7 @@ TIM_HandleTypeDef htim16;
 /* USER CODE BEGIN PV */
 // states/buttons
 static stewart_state motor_state = SLEEP_STANDBY;
+volatile command_direction can_command;
 static volatile uint8_t button_event = 0U;
 
 // motors: leg N = H-bridge N + encoder N
@@ -212,6 +219,10 @@ static volatile uint32_t speeds[ACTUATOR_COUNT];
 static uint32_t last_uart_print_ms = 0;
 
 // per-leg sync state (for printing / tuning)
+// sync enable flag
+static volatile bool sync_enabled = true;
+volatile bool command_flag = 0;
+
 static int32_t sync_error[ACTUATOR_COUNT];
 static int32_t duty_cmd[ACTUATOR_COUNT];
 static float   i_acc[ACTUATOR_COUNT];
@@ -243,6 +254,7 @@ static void MX_TIM14_Init(void);
 static void MX_TIM15_Init(void);
 static void MX_TIM16_Init(void);
 static void MX_TIM5_Init(void);
+static void MX_FDCAN1_Init(void);
 /* USER CODE BEGIN PFP */
 static void duty_limits_init(void);
 static void dir_pins_init(void);
@@ -258,6 +270,8 @@ static void handle_button(void);
 static void uart_write(const char *s, uint16_t n);
 static void uart_pump(void);
 static void print_status(const int32_t s[], minResult mn);
+static void disable_sync();
+
 
 /* USER CODE END PFP */
 
@@ -530,6 +544,34 @@ static void handle_button(void){
 	}
 }
 
+static void disable_sync(){
+	sync_enabled = false;
+}
+
+static FDCAN_TxHeaderTypeDef stopped = {
+    .Identifier          = 0x01FU,
+    .IdType              = FDCAN_STANDARD_ID,
+    .TxFrameType         = FDCAN_DATA_FRAME,
+    .DataLength          = FDCAN_DLC_BYTES_1,
+    .ErrorStateIndicator = FDCAN_ESI_ACTIVE,
+    .BitRateSwitch       = FDCAN_BRS_OFF,
+    .FDFormat            = FDCAN_CLASSIC_CAN,
+    .TxEventFifoControl  = FDCAN_NO_TX_EVENTS,
+    .MessageMarker       = 0U,
+};
+static FDCAN_TxHeaderTypeDef started = {
+    .Identifier          = 0x02FU,
+    .IdType              = FDCAN_STANDARD_ID,
+    .TxFrameType         = FDCAN_DATA_FRAME,
+    .DataLength          = FDCAN_DLC_BYTES_1,
+    .ErrorStateIndicator = FDCAN_ESI_ACTIVE,
+    .BitRateSwitch       = FDCAN_BRS_OFF,
+    .FDFormat            = FDCAN_CLASSIC_CAN,
+    .TxEventFifoControl  = FDCAN_NO_TX_EVENTS,
+    .MessageMarker       = 0U,
+};
+
+uint8_t feedback_data[1];
 /* USER CODE END 0 */
 
 /**
@@ -607,7 +649,9 @@ Error_Handler();
   MX_TIM15_Init();
   MX_TIM16_Init();
   MX_TIM5_Init();
+  MX_FDCAN1_Init();
   /* USER CODE BEGIN 2 */
+
   duty_limits_init();
   dir_pins_init();
 
@@ -667,7 +711,9 @@ Error_Handler();
 	  {
 		  last_enc_ms = now;
 		  update_encoders();
-		  sync_actuators();
+		  if (sync_enabled){
+			  sync_actuators();
+		  }
 	  }
 
 	  //------------------- Print every 100 ms (updates the same 5 lines) ----------------------
@@ -688,6 +734,33 @@ Error_Handler();
 	  }
 
 	  //------------------- Button: step through motor states (debounced) ----------------------
+	  if (command_flag) {
+	      switch (can_command) {
+	          case STOP:
+	        	  feedback_data[0] = 0;
+	        	  motor_state = BRAKE;
+	              HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &stopped, feedback_data);
+	              motors_brake();
+
+	              break;
+
+	          case GO:
+	        	  feedback_data[0] = 1;
+	        	  motor_state = FORWARD;
+	        	  HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &started, feedback_data+1);
+	              move_all_generic(GO);
+
+	              break;
+
+	          default:
+	              break;
+	      }
+
+	      BSP_LED_Toggle(LED_GREEN);
+	      command_flag = 0;
+	      can_command = CLEAR;
+	  }
+
 	  if (button_event)
 	  {
 		  button_event = 0U;
@@ -730,7 +803,16 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI;
   RCC_OscInitStruct.HSIState = RCC_HSI_DIV1;
   RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
-  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_NONE;
+  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
+  RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSI;
+  RCC_OscInitStruct.PLL.PLLM = 4;
+  RCC_OscInitStruct.PLL.PLLN = 10;
+  RCC_OscInitStruct.PLL.PLLP = 2;
+  RCC_OscInitStruct.PLL.PLLQ = 5;
+  RCC_OscInitStruct.PLL.PLLR = 2;
+  RCC_OscInitStruct.PLL.PLLRGE = RCC_PLL1VCIRANGE_3;
+  RCC_OscInitStruct.PLL.PLLVCOSEL = RCC_PLL1VCOMEDIUM;
+  RCC_OscInitStruct.PLL.PLLFRACN = 0;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
   {
     Error_Handler();
@@ -753,6 +835,75 @@ void SystemClock_Config(void)
   {
     Error_Handler();
   }
+}
+
+/**
+  * @brief FDCAN1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_FDCAN1_Init(void)
+{
+
+  /* USER CODE BEGIN FDCAN1_Init 0 */
+
+  /* USER CODE END FDCAN1_Init 0 */
+
+  /* USER CODE BEGIN FDCAN1_Init 1 */
+
+  /* USER CODE END FDCAN1_Init 1 */
+  hfdcan1.Instance = FDCAN1;
+  hfdcan1.Init.FrameFormat = FDCAN_FRAME_CLASSIC;
+  hfdcan1.Init.Mode = FDCAN_MODE_NORMAL;
+  hfdcan1.Init.AutoRetransmission = DISABLE;
+  hfdcan1.Init.TransmitPause = DISABLE;
+  hfdcan1.Init.ProtocolException = DISABLE;
+  hfdcan1.Init.NominalPrescaler = 1;
+  hfdcan1.Init.NominalSyncJumpWidth = 1;
+  hfdcan1.Init.NominalTimeSeg1 = 205;
+  hfdcan1.Init.NominalTimeSeg2 = 50;
+  hfdcan1.Init.DataPrescaler = 1;
+  hfdcan1.Init.DataSyncJumpWidth = 1;
+  hfdcan1.Init.DataTimeSeg1 = 1;
+  hfdcan1.Init.DataTimeSeg2 = 1;
+  hfdcan1.Init.MessageRAMOffset = 0;
+  hfdcan1.Init.StdFiltersNbr = 1;
+  hfdcan1.Init.ExtFiltersNbr = 0;
+  hfdcan1.Init.RxFifo0ElmtsNbr = 8;
+  hfdcan1.Init.RxFifo0ElmtSize = FDCAN_DATA_BYTES_8;
+  hfdcan1.Init.RxFifo1ElmtsNbr = 0;
+  hfdcan1.Init.RxFifo1ElmtSize = FDCAN_DATA_BYTES_8;
+  hfdcan1.Init.RxBuffersNbr = 0;
+  hfdcan1.Init.RxBufferSize = FDCAN_DATA_BYTES_8;
+  hfdcan1.Init.TxEventsNbr = 0;
+  hfdcan1.Init.TxBuffersNbr = 0;
+  hfdcan1.Init.TxFifoQueueElmtsNbr = 2;
+  hfdcan1.Init.TxFifoQueueMode = FDCAN_TX_FIFO_OPERATION;
+  hfdcan1.Init.TxElmtSize = FDCAN_DATA_BYTES_8;
+  if (HAL_FDCAN_Init(&hfdcan1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN FDCAN1_Init 2 */
+  FDCAN_FilterTypeDef stewart_commands = {
+      .IdType       = FDCAN_STANDARD_ID,
+      .FilterIndex  = 0,
+      .FilterType   = FDCAN_FILTER_MASK,
+      .FilterConfig = FDCAN_FILTER_TO_RXFIFO0,
+      .FilterID1    = 0x001, // Target CAN ID
+      .FilterID2    = 0x7F8  // Filter Mask (0111 1111 1000)
+  };
+
+  //dont really get what each of these do chat told me to add
+  if (HAL_FDCAN_ConfigFilter(&hfdcan1, &stewart_commands) != HAL_OK) {
+      Error_Handler();
+  }
+  if (HAL_FDCAN_Start(&hfdcan1) != HAL_OK) {Error_Handler();}
+
+  if (HAL_FDCAN_ActivateNotification(&hfdcan1,FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0U) != HAL_OK) {Error_Handler();}
+
+  /* USER CODE END FDCAN1_Init 2 */
+
 }
 
 /**
@@ -1423,6 +1574,27 @@ void BSP_PB_Callback(Button_TypeDef Button)
     {
         button_event = 1U;
     }
+}
+
+void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan,uint32_t RxFifo0ITs){
+	FDCAN_RxHeaderTypeDef rxHeader;  // Storage for CAN header
+	uint8_t rxData[8];              // Storage for  CAN data
+	if (hfdcan == &hfdcan1 &&
+	        (RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) != 0U){
+
+		while(HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0)>0U){
+			if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0,&rxHeader, rxData) != HAL_OK){break;}
+			if (rxHeader.Identifier == 0U){
+				can_command = STOP;
+				command_flag = true;
+			}
+
+			else if(rxHeader.Identifier == 1U){
+				can_command = GO;
+				command_flag = true;
+			}
+		}
+	}
 }
 
 /* USER CODE END 4 */

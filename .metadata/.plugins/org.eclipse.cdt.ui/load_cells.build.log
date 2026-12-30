@@ -1,0 +1,10 @@
+18:52:54 **** Incremental Build of configuration Debug for project load_cells ****
+make -j16 all 
+arm-none-eabi-size  load_cells.elf 
+   text	   data	    bss	    dec	    hex	filename
+   4664	     12	   1572	   6248	   1868	load_cells.elf
+Finished building: default.size.stdout
+ 
+
+18:52:56 Build Finished. 0 errors, 0 warnings. (took 2s.309ms)
+

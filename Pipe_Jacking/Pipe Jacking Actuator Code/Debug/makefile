@@ -61,8 +61,8 @@ all: main-build
 main-build: pipe_jacking_actuator.elf secondary-outputs
 
 # Tool invocations
-pipe_jacking_actuator.elf pipe_jacking_actuator.map: $(OBJS) $(USER_OBJS) C:\Users\woahw\OneDrive\Desktop\Monash\ BEST\0.3-TBM-Model\Pipe_Jacking\Pipe\ Jacking\ Actuator\ Code\STM32G431RBTX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
-	arm-none-eabi-gcc -o "pipe_jacking_actuator.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"C:\Users\woahw\OneDrive\Desktop\Monash BEST\0.3-TBM-Model\Pipe_Jacking\Pipe Jacking Actuator Code\STM32G431RBTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="pipe_jacking_actuator.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
+pipe_jacking_actuator.elf pipe_jacking_actuator.map: $(OBJS) $(USER_OBJS) C:\Users\Chani\Documents\GitHub\0.3-TBM-Model\Pipe_Jacking\Pipe\ Jacking\ Actuator\ Code\STM32G431RBTX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
+	arm-none-eabi-gcc -o "pipe_jacking_actuator.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"C:\Users\Chani\Documents\GitHub\0.3-TBM-Model\Pipe_Jacking\Pipe Jacking Actuator Code\STM32G431RBTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="pipe_jacking_actuator.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
 	@echo 'Finished building target: $@'
 	@echo ' '
 

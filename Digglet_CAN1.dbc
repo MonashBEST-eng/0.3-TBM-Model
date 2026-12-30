@@ -1,0 +1,145 @@
+VERSION "Digglet CAN1 draft 1.0"
+
+NS_ :
+    CM_
+    VAL_
+
+BS_:
+
+BU_: GTW SCR PJ STP LC
+
+BO_ 0 GTW_FaultStop: 1 GTW
+ SG_ FaultCode : 0|8@1+ (1,0) [0|255] "" STP,PJ
+
+BO_ 1 SCR_FaultStop: 1 SCR
+ SG_ FaultCode : 0|8@1+ (1,0) [0|255] "" GTW,STP,PJ
+
+BO_ 2 PJ_FaultStop: 1 PJ
+ SG_ FaultCode : 0|8@1+ (1,0) [0|255] "" GTW,STP
+
+BO_ 3 STP_FaultStop: 1 STP
+ SG_ FaultCode : 0|8@1+ (1,0) [0|255] "" GTW,PJ
+
+BO_ 4 LC_FaultStop: 1 LC
+ SG_ FaultCode : 0|8@1+ (1,0) [0|255] "" GTW,STP,PJ
+
+BO_ 10 Stop_Pipejacking: 0 GTW
+
+BO_ 11 Stop_Stewart: 0 GTW
+
+BO_ 17 Stop_Excavation: 0 GTW
+
+BO_ 25 Start_Excavation: 0 GTW
+
+BO_ 33 Set_Excavation_Speed: 0 GTW
+
+BO_ 58 Reverse_Pipejacking: 0 GTW
+
+BO_ 59 Reverse_Stewart: 0 GTW
+
+BO_ 66 Start_Pipejacking: 0 GTW
+
+BO_ 67 Start_Stewart: 0 GTW
+
+BO_ 41 SCR_CommandAck: 3 SCR
+ SG_ CommandCanId : 0|16@1+ (1,0) [0|2047] "" GTW
+ SG_ Result : 16|8@1+ (1,0) [0|3] "" GTW
+
+BO_ 42 PJ_CommandAck: 3 PJ
+ SG_ CommandCanId : 0|16@1+ (1,0) [0|2047] "" GTW
+ SG_ Result : 16|8@1+ (1,0) [0|3] "" GTW
+
+BO_ 43 STP_CommandAck: 3 STP
+ SG_ CommandCanId : 0|16@1+ (1,0) [0|2047] "" GTW
+ SG_ Result : 16|8@1+ (1,0) [0|3] "" GTW
+
+BO_ 81 SCR_Telemetry_A: 0 SCR
+
+BO_ 82 PJ_Telemetry_A: 0 PJ
+
+BO_ 83 STP_Telemetry_A: 0 STP
+
+BO_ 84 LC_Telemetry_A: 0 LC
+
+BO_ 89 SCR_Telemetry_B: 0 SCR
+
+BO_ 90 PJ_Telemetry_B: 0 PJ
+
+BO_ 91 STP_Telemetry_B: 0 STP
+
+BO_ 92 LC_Telemetry_B: 0 LC
+
+BO_ 97 SCR_Telemetry_C: 0 SCR
+
+BO_ 98 PJ_Telemetry_C: 0 PJ
+
+BO_ 99 STP_Telemetry_C: 0 STP
+
+BO_ 100 LC_Telemetry_C: 0 LC
+
+BO_ 105 SCR_Telemetry_D: 0 SCR
+
+BO_ 106 PJ_Telemetry_D: 0 PJ
+
+BO_ 107 STP_Telemetry_D: 0 STP
+
+BO_ 108 LC_Telemetry_D: 0 LC
+
+BO_ 113 SCR_Telemetry_E: 0 SCR
+
+BO_ 114 PJ_Telemetry_E: 0 PJ
+
+BO_ 115 STP_Telemetry_E: 0 STP
+
+BO_ 116 LC_Telemetry_E: 0 LC
+
+BO_ 121 SCR_Telemetry_F: 0 SCR
+
+BO_ 122 PJ_Telemetry_F: 0 PJ
+
+BO_ 123 STP_Telemetry_F: 0 STP
+
+BO_ 124 LC_Telemetry_F: 0 LC
+
+CM_ "Standard 11-bit IDs. ID = (FunctionCode << 3) | NodeID. NodeID is destination for commands and source for fault stops, ACKs and telemetry. Zero-length draft entries reserve IDs only; finalize their DLC and signals before use.";
+CM_ BO_ 0 "Includes relayed ODrive faults.";
+CM_ BO_ 10 "Draft placeholder. Intended receiver PJ. ACK CAN ID 0x02A. Stop options TBD.";
+CM_ BO_ 11 "Draft placeholder. Intended receiver STP. ACK CAN ID 0x02B. Stop options TBD.";
+CM_ BO_ 17 "Draft placeholder. Intended receiver SCR. ACK CAN ID 0x029. Stop mode TBD.";
+CM_ BO_ 25 "Draft placeholder. Intended receiver SCR. ACK CAN ID 0x029. Start options TBD.";
+CM_ BO_ 33 "Draft placeholder. Intended receiver SCR. ACK CAN ID 0x029. Speed setpoint type, units and scaling TBD.";
+CM_ BO_ 58 "Draft placeholder. Intended receiver PJ. ACK CAN ID 0x02A. Payload TBD.";
+CM_ BO_ 59 "Draft placeholder. Intended receiver STP. ACK CAN ID 0x02B. Payload TBD.";
+CM_ BO_ 66 "Draft placeholder. Intended receiver PJ. ACK CAN ID 0x02A. Payload TBD.";
+CM_ BO_ 67 "Draft placeholder. Intended receiver STP. ACK CAN ID 0x02B. Payload TBD.";
+CM_ BO_ 41 "Reply contains the original command ID. Accepted indicates command acceptance.";
+CM_ BO_ 42 "Reply contains the original command ID. Accepted indicates command acceptance.";
+CM_ BO_ 43 "Reply contains the original command ID. Accepted indicates command acceptance.";
+CM_ BO_ 81 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 82 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 83 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 84 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 89 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 90 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 91 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 92 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 97 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 98 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 99 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 100 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 105 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 106 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 107 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 108 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 113 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 114 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 115 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 116 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 121 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 122 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 123 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+CM_ BO_ 124 "Reserved telemetry slot. Intended receiver GTW. Payload and cycle time TBD.";
+
+VAL_ 41 Result 0 "Accepted" 1 "Rejected" 2 "Busy" 3 "InvalidPayload" ;
+VAL_ 42 Result 0 "Accepted" 1 "Rejected" 2 "Busy" 3 "InvalidPayload" ;
+VAL_ 43 Result 0 "Accepted" 1 "Rejected" 2 "Busy" 3 "InvalidPayload" ;

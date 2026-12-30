@@ -1,0 +1,10 @@
+18:53:04 **** Incremental Build of configuration Debug for project stewart_platform_v4 ****
+make -j16 all 
+arm-none-eabi-size  stewart_platform_v4.elf 
+   text	   data	    bss	    dec	    hex	filename
+  27216	    228	   5316	  32760	   7ff8	stewart_platform_v4.elf
+Finished building: default.size.stdout
+ 
+
+18:53:05 Build Finished. 0 errors, 0 warnings. (took 900ms)
+

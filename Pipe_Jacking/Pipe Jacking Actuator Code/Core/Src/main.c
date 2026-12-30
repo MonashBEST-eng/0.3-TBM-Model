@@ -34,6 +34,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
+#include <stdbool.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -44,13 +45,16 @@ typedef enum{
 	FORWARD,
 	BRAKE,
 	BACKWARD,
-	HOMING                 // open-loop retract to end stops (used to recover from a fault)
+	HOMING,                 // open-loop retract to end stops (used to recover from a fault)
+	AUTO_STOP
 } stewart_state;
 
 // --- command direction ---
 typedef enum{
 	GO,
-	REVERSE
+	REVERSE,
+	STOP,
+	CLEAR,
 } command_direction;
 
 // --- one actuator: H-bridge + encoder ---
@@ -117,6 +121,8 @@ typedef struct{
 #define CAN_ID_STATUS   0x101U  // [0]=state [1]=fault [2]=counter
 #define CAN_ID_POS_12   0x110U  // int32 position M1, int32 position M2 (little-endian)
 #define CAN_ID_POS_34   0x111U  // int32 position M3, int32 position M4 (little-endian)
+
+#define CAN_FRAME_BYTES 8
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -137,6 +143,9 @@ TIM_HandleTypeDef htim8;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
+// flags
+static volatile bool fault_flag = false;
+
 // states/buttons
 static stewart_state motor_state = SLEEP_STANDBY;
 static volatile uint8_t button_event = 0U;
@@ -200,6 +209,11 @@ static uint32_t can_tx_count = 0U;
 static uint32_t can_rx_count = 0U;
 static uint32_t can_last_rx_id = 0U;
 static uint8_t  can_last_rx_data[8];
+
+// CAN telemetry data for actuator positions
+
+
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -229,6 +243,12 @@ static void can_init(void);
 static void can_send(uint32_t id, const uint8_t data[8]);
 static void can_send_status(void);
 static void can_poll_rx(void);
+static void pack_telemetry(FDCAN_TxHeaderTypeDef *txheader, uint32_t *txdata, uint32_t *data);
+
+
+static volatile bool command_flag;
+static volatile command_direction can_command;
+static uint8_t feedback_data;
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -455,7 +475,7 @@ static void print_status(const int32_t s[], minResult mn){
 	}
 }
 
-// ---- CAN (FDCAN1 in classic mode) ----
+/*/ ---- CAN (FDCAN1 in classic mode) ----
 static void can_init(void){
 	// Filter 0: accept every standard ID into RX FIFO0 (mask 0 = match everything).
 	// Needs Std Filters Nbr = 1 in CubeMX.
@@ -474,7 +494,7 @@ static void can_init(void){
 
 	if (HAL_FDCAN_Start(&hfdcan1) != HAL_OK) Error_Handler();
 }
-
+*/
 // queue one 8-byte frame; skipped (not waited for) if the TX FIFO is full
 static void can_send(uint32_t id, const uint8_t data[8]){
 	if (HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1) == 0U) return;
@@ -570,6 +590,97 @@ static void handle_button(void){
 			break;
 	}
 }
+
+// Simply packs a single frame's worth of data into tx_data // AIed
+
+static void pack_telemetry_frame(uint8_t *tx_data, const void *data, size_t total_bytes, size_t frame) {
+    // 1. Clear the 8-byte output buffer
+    memset(tx_data, 0, CAN_FRAME_BYTES);
+
+    // 2. Calculate the starting byte offset (0, 8, 16, 24...)
+    size_t byte_offset = frame * CAN_FRAME_BYTES;
+
+    // 3. Ensure we haven't gone past the end of the data
+    if (byte_offset < total_bytes) {
+        size_t bytes_left = total_bytes - byte_offset;
+        size_t bytes_to_copy = (bytes_left >= CAN_FRAME_BYTES) ? CAN_FRAME_BYTES : bytes_left;
+
+        // 4. Cast 'data' to (const uint8_t *) so we can step forward by single bytes
+        const uint8_t *byte_ptr = (const uint8_t *)data;
+        memcpy(tx_data, &byte_ptr[byte_offset], bytes_to_copy);
+    }
+}
+
+
+static FDCAN_TxHeaderTypeDef ACK = {
+    .Identifier          = 0x02AU,
+    .IdType              = FDCAN_STANDARD_ID,
+    .TxFrameType         = FDCAN_DATA_FRAME,
+    .DataLength          = FDCAN_DLC_BYTES_1,
+    .ErrorStateIndicator = FDCAN_ESI_ACTIVE,
+    .BitRateSwitch       = FDCAN_BRS_OFF,
+    .FDFormat            = FDCAN_CLASSIC_CAN,
+    .TxEventFifoControl  = FDCAN_NO_TX_EVENTS,
+    .MessageMarker       = 0U,
+};
+static FDCAN_TxHeaderTypeDef telemetry1 = {
+    .Identifier          = 0x502U,
+    .IdType              = FDCAN_STANDARD_ID,
+    .TxFrameType         = FDCAN_DATA_FRAME,
+    .DataLength          = FDCAN_DLC_BYTES_8,
+    .ErrorStateIndicator = FDCAN_ESI_ACTIVE,
+    .BitRateSwitch       = FDCAN_BRS_OFF,
+    .FDFormat            = FDCAN_CLASSIC_CAN,
+    .TxEventFifoControl  = FDCAN_NO_TX_EVENTS,
+    .MessageMarker       = 0U,
+};
+
+static FDCAN_TxHeaderTypeDef telemetry2 = {
+    .Identifier          = 0x582U,
+    .IdType              = FDCAN_STANDARD_ID,
+    .TxFrameType         = FDCAN_DATA_FRAME,
+    .DataLength          = FDCAN_DLC_BYTES_8,
+    .ErrorStateIndicator = FDCAN_ESI_ACTIVE,
+    .BitRateSwitch       = FDCAN_BRS_OFF,
+    .FDFormat            = FDCAN_CLASSIC_CAN,
+    .TxEventFifoControl  = FDCAN_NO_TX_EVENTS,
+    .MessageMarker       = 0U,
+};
+static FDCAN_TxHeaderTypeDef telemetry3 = {
+    .Identifier          = 0x602U,
+    .IdType              = FDCAN_STANDARD_ID,
+    .TxFrameType         = FDCAN_DATA_FRAME,
+    .DataLength          = FDCAN_DLC_BYTES_8,
+    .ErrorStateIndicator = FDCAN_ESI_ACTIVE,
+    .BitRateSwitch       = FDCAN_BRS_OFF,
+    .FDFormat            = FDCAN_CLASSIC_CAN,
+    .TxEventFifoControl  = FDCAN_NO_TX_EVENTS,
+    .MessageMarker       = 0U,
+};
+
+static FDCAN_TxHeaderTypeDef telemetry4_errors = {
+    .Identifier          = 0x682U,
+    .IdType              = FDCAN_STANDARD_ID,
+    .TxFrameType         = FDCAN_DATA_FRAME,
+    .DataLength          = FDCAN_DLC_BYTES_8,
+    .ErrorStateIndicator = FDCAN_ESI_ACTIVE,
+    .BitRateSwitch       = FDCAN_BRS_OFF,
+    .FDFormat            = FDCAN_CLASSIC_CAN,
+    .TxEventFifoControl  = FDCAN_NO_TX_EVENTS,
+    .MessageMarker       = 0U,
+};
+
+static FDCAN_TxHeaderTypeDef telemetry5_hb = {
+    .Identifier          = 0x702U,
+    .IdType              = FDCAN_STANDARD_ID,
+    .TxFrameType         = FDCAN_DATA_FRAME,
+    .DataLength          = FDCAN_DLC_BYTES_1,
+    .ErrorStateIndicator = FDCAN_ESI_ACTIVE,
+    .BitRateSwitch       = FDCAN_BRS_OFF,
+    .FDFormat            = FDCAN_CLASSIC_CAN,
+    .TxEventFifoControl  = FDCAN_NO_TX_EVENTS,
+    .MessageMarker       = 0U,
+};
 /* USER CODE END 0 */
 
 /**
@@ -616,8 +727,8 @@ int main(void)
       if (HAL_TIM_Encoder_Start(h_bridge[i].enc_timer, TIM_CHANNEL_ALL) != HAL_OK) Error_Handler();
       h_bridge[i].enc_last = (uint16_t)__HAL_TIM_GET_COUNTER(h_bridge[i].enc_timer);
   }
-
-#if CAN_ENABLE
+/*
+if CAN_ENABLE
   can_init();
 #endif
   /* USER CODE END 2 */
@@ -646,15 +757,18 @@ int main(void)
 
   while (1)
   {
+	  while (fault_flag){
+		  uint32_t now = HAL_GetTick();
+		  if (now - HAL_GetTick() <=1000){
+			  motors_sleep();
+			  now = HAL_GetTick();
+		  }
+	  }
+
 	  uint32_t now = HAL_GetTick();
 
 	  // drain the UART buffer (never waits)
 	  uart_pump();
-
-#if CAN_ENABLE
-	  // read any CAN frames that arrived
-	  can_poll_rx();
-#endif
 
 	  //------------------- Read encoders + sync every 10 ms ----------------------
 	  if ((uint32_t)(now - last_enc_ms) >= CTRL_PERIOD_MS)
@@ -664,14 +778,26 @@ int main(void)
 		  sync_actuators();
 	  }
 
-#if CAN_ENABLE
-	  //------------------- CAN status every 100 ms ----------------------
-	  if ((uint32_t)(now - last_can_ms) >= CAN_PERIOD_MS)
-	  {
-		  last_can_ms = now;
-		  can_send_status();
+	  //-------------------Transmit Telemetry Data every 200ms -----------------
+	  if ((uint32_t)(now - last_can_ms) >= 200U) {
+	      last_can_ms = now;
+
+	      int32_t pos[4] = {0};
+	      for (uint8_t i = 0; i < ACTUATOR_COUNT && i < 4U; i++) {
+	          pos[i] = h_bridge[i].position_ticks;
+	      }
+
+	      uint8_t tx_data[CAN_FRAME_BYTES];
+
+	      pack_telemetry_frame(tx_data, pos, sizeof(pos), 0U);
+	      HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &telemetry1, tx_data);
+
+	      pack_telemetry_frame(tx_data, pos, sizeof(pos), 1U);
+	      HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &telemetry2, tx_data);
+
+	      HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &telemetry5_hb, 1);
 	  }
-#endif
+
 
 	  //------------------- Print every 100 ms (updates the same 6 lines) ----------------------
 	  if ((uint32_t)(now - last_uart_print_ms) >= PRINT_PERIOD_MS)
@@ -695,7 +821,41 @@ int main(void)
 		  else                                                       BSP_LED_Off(LED_GREEN);
 	  }
 
+
+
 	  //------------------- Button: step through motor states (debounced) ----------------------
+	  if (command_flag) {
+	  	      switch (can_command) {
+	  	          case STOP:
+	  	        	  feedback_data = 1;
+	  	        	  motor_state = BRAKE;
+	  	              HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &ACK, &feedback_data);
+	  	              motors_brake();
+	  	              break;
+
+
+	  	          case REVERSE:
+	  	        	  feedback_data = 2;
+	  	        	  motor_state = REVERSE;
+	  	              HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &ACK, &feedback_data);
+	  	              move_all_generic(REVERSE);
+	  	              break;
+
+	  	          case GO:
+	  	        	  feedback_data = 3;
+	  	        	  motor_state = FORWARD;
+	  	        	  HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &ACK, &feedback_data);
+	  	              move_all_generic(GO);
+	  	              break;
+
+	  	          default:
+	  	              break;
+	  	      }
+	  	      command_flag = false;
+	  	      can_command = CLEAR;
+	  	  }
+
+
 	  if (button_event)
 	  {
 		  button_event = 0U;
@@ -724,7 +884,7 @@ void SystemClock_Config(void)
 
   /** Configure the main internal regulator output voltage
   */
-  HAL_PWREx_ControlVoltageScaling(PWR_REGULATOR_VOLTAGE_SCALE1_BOOST);
+  HAL_PWREx_ControlVoltageScaling(PWR_REGULATOR_VOLTAGE_SCALE1);
 
   /** Initializes the RCC Oscillators according to the specified parameters
   * in the RCC_OscInitTypeDef structure.
@@ -734,10 +894,10 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSI;
-  RCC_OscInitStruct.PLL.PLLM = RCC_PLLM_DIV4;
-  RCC_OscInitStruct.PLL.PLLN = 85;
+  RCC_OscInitStruct.PLL.PLLM = RCC_PLLM_DIV1;
+  RCC_OscInitStruct.PLL.PLLN = 8;
   RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV2;
-  RCC_OscInitStruct.PLL.PLLQ = RCC_PLLQ_DIV2;
+  RCC_OscInitStruct.PLL.PLLQ = RCC_PLLQ_DIV4;
   RCC_OscInitStruct.PLL.PLLR = RCC_PLLR_DIV2;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
   {
@@ -753,7 +913,7 @@ void SystemClock_Config(void)
   RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV1;
   RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV1;
 
-  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_4) != HAL_OK)
+  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2) != HAL_OK)
   {
     Error_Handler();
   }
@@ -781,15 +941,15 @@ static void MX_FDCAN1_Init(void)
   hfdcan1.Init.AutoRetransmission = DISABLE;
   hfdcan1.Init.TransmitPause = DISABLE;
   hfdcan1.Init.ProtocolException = DISABLE;
-  hfdcan1.Init.NominalPrescaler = 68;
+  hfdcan1.Init.NominalPrescaler = 1;
   hfdcan1.Init.NominalSyncJumpWidth = 4;
-  hfdcan1.Init.NominalTimeSeg1 = 15;
-  hfdcan1.Init.NominalTimeSeg2 = 4;
+  hfdcan1.Init.NominalTimeSeg1 = 200;
+  hfdcan1.Init.NominalTimeSeg2 = 55;
   hfdcan1.Init.DataPrescaler = 1;
   hfdcan1.Init.DataSyncJumpWidth = 1;
   hfdcan1.Init.DataTimeSeg1 = 1;
   hfdcan1.Init.DataTimeSeg2 = 1;
-  hfdcan1.Init.StdFiltersNbr = 0;
+  hfdcan1.Init.StdFiltersNbr = 2;
   hfdcan1.Init.ExtFiltersNbr = 0;
   hfdcan1.Init.TxFifoQueueMode = FDCAN_TX_FIFO_OPERATION;
   if (HAL_FDCAN_Init(&hfdcan1) != HAL_OK)
@@ -797,6 +957,28 @@ static void MX_FDCAN1_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN FDCAN1_Init 2 */
+  FDCAN_FilterTypeDef automatic_fault_stop = {
+      .IdType       = FDCAN_STANDARD_ID,
+      .FilterIndex  = 0,
+      .FilterType   = FDCAN_FILTER_MASK,
+      .FilterConfig = FDCAN_FILTER_TO_RXFIFO0,
+      .FilterID1    = 0x000, // Target CAN ID
+      .FilterID2    = 0x780  // Filter Mask (0111 1000 0000)
+  };
+  FDCAN_FilterTypeDef pipe_commands = {
+      .IdType       = FDCAN_STANDARD_ID,
+      .FilterIndex  = 1,
+      .FilterType   = FDCAN_FILTER_MASK,
+      .FilterConfig = FDCAN_FILTER_TO_RXFIFO0,
+      .FilterID1    = 0x002, // Target CAN ID
+      .FilterID2    = 0x07F // Filter Mask (000 0111 1111)
+  };
+
+  //dont really get what each of these do chat told me to add
+  if (HAL_FDCAN_ConfigFilter(&hfdcan1, &automatic_fault_stop) != HAL_OK) {Error_Handler();}
+  if (HAL_FDCAN_ConfigFilter(&hfdcan1, &pipe_commands) != HAL_OK) {Error_Handler();}
+  if (HAL_FDCAN_Start(&hfdcan1)!= HAL_OK){Error_Handler();}
+  if (HAL_FDCAN_ActivateNotification(&hfdcan1,FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0U) != HAL_OK) {Error_Handler();}
 
   /* USER CODE END FDCAN1_Init 2 */
 
@@ -1183,6 +1365,46 @@ void BSP_PB_Callback(Button_TypeDef Button)
         button_event = 1U;
     }
 }
+
+void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan,uint32_t RxFifo0ITs){
+	FDCAN_RxHeaderTypeDef rxHeader;  // Storage for CAN header
+	uint8_t rxData[8];              // Storage for  CAN data
+	if (hfdcan == &hfdcan1 &&
+	        (RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) != 0U){
+
+		while(HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0)>0U){
+			if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0,&rxHeader, rxData) != HAL_OK){break;}
+			uint32_t functionCode = (rxHeader.Identifier >> 7U) & 0x0FU;
+			uint32_t nodeID = rxHeader.Identifier & 0x7FU;
+			switch (functionCode){
+			case 0x0U: //fault stop
+				motors_brake();
+				fault_flag = true;
+
+				uint8_t fault_data[1] = {0xAA};
+
+				HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &ACK, &fault_data);
+				break;
+
+			case 0x01:
+				can_command = STOP;
+				command_flag = true;
+				break;
+
+			case 0x07:
+				can_command = REVERSE;
+				command_flag = true;
+				break;
+
+			case 0x08:
+				can_command = GO;
+				command_flag = true;
+				break;
+			}
+		}
+	}
+}
+
 /* USER CODE END 4 */
 
 /**
